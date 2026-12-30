@@ -6171,6 +6171,8 @@ Output the complete Decision Dashboard in JSON format."""
 - 当数据缺失时，请使用中文直接说明“{no_data_text}，无法判断”。
 """
         
+        from src.services.external_finance_context import stock_context
+        prompt += stock_context(code)
         return prompt
     
     def _format_volume(self, volume: Optional[float], report_language: str = "zh") -> str:
