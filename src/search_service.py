@@ -19,6 +19,7 @@ import time
 import unicodedata
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+import os
 from datetime import date, datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from typing import List, Dict, Any, Optional, Tuple
@@ -4094,6 +4095,24 @@ class SearchService:
             record_count=record_count,
         )
 
+    def _merge_provider_news(self, responses, max_results):
+        # Interleave sources; collapse duplicate links and equivalent titles.
+        items, seen = [], set()
+        for i in range(max(len(r.results) for r in responses)):
+            for response in responses:
+                if i >= len(response.results):
+                    continue
+                item = response.results[i]
+                url = (item.url or "").split("#", 1)[0]
+                if url and url in seen:
+                    continue
+                if url:
+                    seen.add(url)
+                items.append(item)
+        merged = SearchResponse(query=responses[0].query, results=items,
+                                provider="+".join(dict.fromkeys(r.provider for r in responses)), success=True)
+        return self._deduplicate_news_response(merged, max_results=max_results)
+
     def search_topic_news(
         self,
         topic: str,
@@ -4121,6 +4140,8 @@ class SearchService:
         if cached is not None:
             return cached
 
+        multi = os.getenv("MULTI_NEWS_SEARCH", "false").lower() == "true"
+        collected = []
         had_provider_success = False
         try:
             for provider in self._providers:
@@ -4184,6 +4205,11 @@ class SearchService:
                             latency_ms=self._elapsed_ms(started_at),
                             record_count=len(limited.results),
                         )
+                        if multi:
+                            collected.append(limited)
+                            if len(collected) < 2:
+                                continue
+                            limited = self._merge_provider_news(collected, max_results)
                         self._put_cache(cache_key, limited)
                         return limited
 
@@ -4197,6 +4223,10 @@ class SearchService:
                     error_message=response.error_message or "过滤后无有效题材新闻",
                 )
 
+            if collected:
+                merged = self._merge_provider_news(collected, max_results)
+                self._put_cache(cache_key, merged)
+                return merged
             return SearchResponse(
                 query=query,
                 results=[],
@@ -4376,6 +4406,8 @@ class SearchService:
             # Only searches within the Agent scope can explain analysis input.
             operation = "agent_search_stock_news" if get_current_news_evidence() is not None else "search_stock_news"
             # 依次尝试各个搜索引擎（若过滤后为空，继续尝试下一引擎）
+            multi = os.getenv("MULTI_NEWS_SEARCH", "false").lower() == "true"
+            collected = []
             had_provider_success = False
             best_ranked_response: Optional[SearchResponse] = None
             best_ranked_stats: Optional[Dict[str, int]] = None
@@ -4412,6 +4444,9 @@ class SearchService:
                         error_type=type(exc).__name__,
                         error_message=exc,
                     )
+                    if multi:
+                        raise_if_stock_cancelled()
+                        continue
                     raise
                 raise_if_stock_cancelled()
                 filtered_response = self._filter_news_response(
@@ -4481,6 +4516,12 @@ class SearchService:
                         best_ranked_response = limited_response
                         best_ranked_stats = stats
 
+                    if multi:
+                        collected.append(limited_response)
+                        if len(collected) >= 2:
+                            break
+                        continue
+
                     if stats["direct_count"] > 0 and (
                         not prefer_chinese or stats["preferred_direct_count"] > 0
                     ):
@@ -4547,6 +4588,12 @@ class SearchService:
                             response.error_message,
                         )
 
+            if collected:
+                merged = self._merge_provider_news(collected, max_results * 2)
+                merged = self._rank_news_response(merged, stock_code=stock_code, stock_name=stock_name, prefer_chinese=prefer_chinese, max_results=len(merged.results), log_scope=f"{stock_code}:multi_news")
+                merged = self._limit_search_response(merged, max_results=max_results)
+                self._put_cache(cache_key, merged)
+                return merged
             if best_ranked_response is not None:
                 self._put_cache(cache_key, best_ranked_response)
                 return best_ranked_response
