@@ -58,7 +58,7 @@ class AlphaVantageFetcher(BaseFetcher):
             resp.raise_for_status()
             data = resp.json()
         except Exception as e:
-            raise DataFetchError(f"[AlphaVantage] HTTP request failed for {symbol}: {e}") from e
+            raise DataFetchError(f"[AlphaVantage] HTTP request failed for {symbol}: {type(e).__name__}") from None
 
         if 'Note' in data:
             raise DataFetchError(f"[AlphaVantage] Rate limited: {data['Note']}")
@@ -161,7 +161,7 @@ class AlphaVantageFetcher(BaseFetcher):
             resp.raise_for_status()
             data = resp.json()
         except Exception as e:
-            logger.warning(f"[AlphaVantage] Realtime quote failed for {symbol}: {e}")
+            logger.warning(f"[AlphaVantage] Realtime quote failed for {symbol}: {type(e).__name__}")
             return None
 
         gq = data.get('Global Quote', {})
@@ -205,7 +205,7 @@ class AlphaVantageFetcher(BaseFetcher):
             resp.raise_for_status()
             data = resp.json()
         except Exception as e:
-            logger.debug(f"[AlphaVantage] Symbol search failed for {symbol}: {e}")
+            logger.debug(f"[AlphaVantage] Symbol search failed for {symbol}: {type(e).__name__}")
             return None
 
         for match in data.get('bestMatches', []):
