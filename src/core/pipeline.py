@@ -2839,6 +2839,8 @@ class StockAnalysisPipeline:
                 message = f"Analyze stock {code} ({stock_name}) and return the full decision dashboard JSON."
             else:
                 message = f"请分析股票 {code} ({stock_name})，并生成决策仪表盘报告。"
+            from src.services.external_finance_context import stock_context
+            message += stock_context(code)
             llm_started_at = time.monotonic()
             # Agent 自己调用搜索工具取证，所以披露计数只能来自这些工具的真实返回；
             # 分析结束后补打的 search_stock_news() 与 Agent 消费的证据无关。
