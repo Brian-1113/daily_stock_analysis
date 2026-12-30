@@ -2446,6 +2446,8 @@ Focus on index trend, liquidity, and sector rotation to shape the next-session t
         # write the entire shell, headings, guidance and conclusion in Korean.
         shell_language_label = "Korean (한국어)" if self._get_output_language() == "ko" else "English"
 
+        from src.services.external_finance_context import macro_context
+        supplemental_macro = macro_context(self.region)
         # 指数行情信息（简洁格式，不用emoji）
         # OR-COR-f4725a90：括号内附内部代码，供模型在附录 indices[].code 中原样回传。
         indices_text = ""
@@ -2623,6 +2625,8 @@ Focus on specific themes when available. Use broad industries as context."""
 ## Market News
 {news_placeholder}
 
+{supplemental_macro}
+
 {data_no_indices_hint}
 
 {self._get_strategy_prompt_block()}
@@ -2677,6 +2681,8 @@ Output the report content directly, no extra commentary.
 
 ## 市场新闻
 {news_placeholder}
+
+{supplemental_macro}
 
 {data_no_indices_hint}
 
