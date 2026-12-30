@@ -14,6 +14,7 @@ from email.mime.image import MIMEImage
 from email.header import Header
 from email.utils import formataddr
 import smtplib
+from opencc import OpenCC
 
 from data_provider.base import normalize_stock_code
 from src.config import Config
@@ -22,6 +23,7 @@ from src.services.email_card_renderer import render_email_card_html
 
 
 logger = logging.getLogger(__name__)
+cc = OpenCC("s2twp")
 
 
 # SMTP 服务器配置（自动识别）
@@ -113,7 +115,7 @@ class EmailSender:
     def _format_sender_address(self, sender: str) -> str:
         """Encode display name safely so non-ASCII sender names work across SMTP providers."""
         sender_name = self._email_config.get('sender_name') or '股票分析助手'
-        return formataddr((str(Header(str(sender_name), 'utf-8')), sender))
+        return formataddr((str(Header(cc.convert(str(sender_name)), 'utf-8')), sender))
 
     @staticmethod
     def _close_server(server: Optional[smtplib.SMTP]) -> None:
@@ -183,13 +185,13 @@ class EmailSender:
             
             # 构建邮件
             msg = MIMEMultipart('alternative')
-            msg['Subject'] = Header(subject, 'utf-8')
+            msg['Subject'] = Header(cc.convert(subject), 'utf-8')
             msg['From'] = self._format_sender_address(sender)
             msg['To'] = ', '.join(receivers)
             
             # 添加纯文本和 HTML 两个版本
-            text_part = MIMEText(sanitized_content, 'plain', 'utf-8')
-            html_part = MIMEText(html_content, 'html', 'utf-8')
+            text_part = MIMEText(cc.convert(sanitized_content), 'plain', 'utf-8')
+            html_part = MIMEText(cc.convert(html_content), 'html', 'utf-8')
             msg.attach(text_part)
             msg.attach(html_part)
             
@@ -250,15 +252,15 @@ class EmailSender:
             date_str = datetime.now().strftime('%Y-%m-%d')
             subject = f"📈 股票智能分析报告 - {date_str}"
             msg = MIMEMultipart('related')
-            msg['Subject'] = Header(subject, 'utf-8')
+            msg['Subject'] = Header(cc.convert(subject), 'utf-8')
             msg['From'] = self._format_sender_address(sender)
             msg['To'] = ', '.join(receivers)
 
             alt = MIMEMultipart('alternative')
-            alt.attach(MIMEText('报告已生成，详见下方图片。', 'plain', 'utf-8'))
+            alt.attach(MIMEText('報告已產生，詳見下方圖片。', 'plain', 'utf-8'))
             html_body = (
-                '<p>报告已生成，详见下方图片（点击可查看大图）：</p>'
-                '<p><img src="cid:report-image" alt="股票分析报告" style="max-width:100%%;" /></p>'
+                '<p>報告已產生，詳見下方圖片（點擊可查看大圖）：</p>'
+                '<p><img src="cid:report-image" alt="股票分析報告" style="max-width:100%%;" /></p>'
             )
             alt.attach(MIMEText(html_body, 'html', 'utf-8'))
             msg.attach(alt)
